@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MIRROR – External Debug · 9</title>
+<style>
+  :root{--bg:#000;--fg:#0f0;--panel:#020;--ok:#0f0;--warn:#fd3;--err:#f55;--none:#888;color-scheme:dark}
+  body{background:var(--bg);color:var(--fg);font-family:ui-monospace,Menlo,Consolas,monospace;margin:0;padding:1rem}
+  h2{margin:.2rem 0 1rem;font-size:1rem;letter-spacing:.15em}
+  .strip{display:grid;grid-template-columns:repeat(9,1fr);gap:.3rem;margin-bottom:1rem}
+  .strip span{border:1px solid #063;padding:.5rem 0;text-align:center;opacity:.55}
+  .strip span.on{opacity:1;background:var(--fg);color:#000;border-color:var(--fg);font-weight:bold}
+  .strip span.on::before{content:"▶ "}
+  table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--fg)}
+  td{padding:.45rem .7rem;border-top:1px dotted #063;vertical-align:top;word-break:break-word}
+  td:first-child{white-space:nowrap;opacity:.75;width:1%}
+  td.ok{color:var(--ok)}td.warn{color:var(--warn)}td.err{color:var(--err)}td.none{color:var(--none)}
+</style>
+</head>
+<body>
+<h2>MIRROR – External Debug · 9</h2>
+<div class="strip" id="strip" aria-label="Slots S1 bis S9"></div>
+<table><tbody id="rows"></tbody></table>
+
+<script>
+// Nur lesen. Diese Seite schreibt nichts.
+const KEYS = ["cube_active", "cube_error_state", "cube_error_count", "cube_error_duration"];
+const SLOTS = 9;                 // Slots S1 bis S9
+const LABELS = ["1 · Spiegel-Zeit", "2 · Aktiver Slot", "3 · Zustand", "4 · Fehleranzahl", "5 · Fehlerdauer",
+                "6 · Letzte Änderung", "7 · Aktualisiert durch", "8 · Daten", "9 · Spiegel"];
+let letzterStand = null, geaendert = null, quelle = "Start";
+const $ = id => document.getElementById(id);
+
+$("strip").innerHTML = "";
+for (let i = 1; i <= SLOTS; i++) { const s = document.createElement("span"); s.textContent = "S" + i; $("strip").appendChild(s); }
+const zellen = LABELS.map(l => {
+  const tr = document.createElement("tr"), a = document.createElement("td"), b = document.createElement("td");
+  a.textContent = l; tr.append(a, b); $("rows").appendChild(tr); return b;
+});
+function setze(i, text, klasse) { zellen[i].textContent = text; zellen[i].className = klasse || ""; }
+
+function zahl(s, einheit) {      // null = fehlt, sonst Zahl >= 0 oder "ungültig"
+  if (s === null) return ["– (Schlüssel fehlt)", "warn"];
+  const t = s.trim(), n = t === "" ? NaN : Number(t);
+  return Number.isFinite(n) && n >= 0 ? [n + einheit + "   (roh: " + JSON.stringify(s) + ")", "ok"]
+                                      : ["ungültig, roh: " + JSON.stringify(s), "err"];
+}
+
+function aktualisieren(wodurch) {
+  quelle = wodurch;
+  const roh = {};
+  let lesbar = true;
+  try { for (const k of KEYS) roh[k] = localStorage.getItem(k); } catch (e) { lesbar = false; }
+  const g = k => (roh[k] === undefined ? null : roh[k]);
+  const vorhanden = lesbar ? KEYS.filter(k => g(k) !== null) : [];
+  const stand = JSON.stringify(roh) + lesbar;
+  if (letzterStand !== null && stand !== letzterStand) geaendert = Date.now();
+  letzterStand = stand;
+
+  setze(0, new Date().toLocaleTimeString());
+
+  let aktiv = null;
+  const sRoh = g("cube_active");
+  if (sRoh === null) setze(1, lesbar ? "– (Schlüssel fehlt)" : "– (Speicher gesperrt)", "none");
+  else if (/^\d+$/.test(sRoh.trim()) && Number(sRoh) >= 1 && Number(sRoh) <= SLOTS) {
+    aktiv = Number(sRoh); setze(1, "S" + aktiv + "   (roh: " + JSON.stringify(sRoh) + ")", "ok");
+  } else setze(1, "ungültig, roh: " + JSON.stringify(sRoh) + " (erlaubt: ganze Zahl 1 bis " + SLOTS + ")", "err");
+  [...$("strip").children].forEach((el, i) => {
+    el.className = aktiv === i + 1 ? "on" : "";
+    if (aktiv === i + 1) el.setAttribute("aria-current", "true"); else el.removeAttribute("aria-current");
+  });
+
+  const zRoh = g("cube_error_state");
+  if (!lesbar) setze(2, "SPEICHER GESPERRT", "none");
+  else if (!vorhanden.length) setze(2, "KEINE DATEN", "none");
+  else if (zRoh === null) setze(2, "UNBEKANNT (Schlüssel fehlt)", "warn");
+  else { const u = zRoh.trim().toUpperCase(); setze(2, (u || "LEER") + "   (roh: " + JSON.stringify(zRoh) + ")", u === "OK" ? "ok" : /ERR|FAIL/.test(u) ? "err" : "warn"); }
+
+  setze(3, ...zahl(g("cube_error_count"), ""));
+  setze(4, ...zahl(g("cube_error_duration"), " s"));
+  setze(5, geaendert === null ? "noch keine Änderung beobachtet"
+                              : "vor " + Math.round((Date.now() - geaendert) / 1000) + " s", geaendert === null ? "none" : "");
+  setze(6, quelle === "Ereignis" ? "Ereignis (die andere Seite hat gerade geschrieben)" : quelle === "Abfrage" ? "Abfrage (jede Sekunde)" : "Start");
+  setze(7, vorhanden.length + " von " + KEYS.length + " Schlüsseln"
+           + (vorhanden.length < KEYS.length && lesbar ? "; fehlen: " + KEYS.filter(k => !vorhanden.includes(k)).join(", ") : ""),
+        vorhanden.length === KEYS.length ? "ok" : vorhanden.length ? "warn" : "none");
+  setze(8, lesbar ? "Speicher lesbar · Adresse " + location.origin + " · muss mit der Cube-Seite übereinstimmen"
+                  : "Speicher gesperrt, nichts lesbar", lesbar ? "ok" : "err");
+}
+
+window.addEventListener("storage", e => { if (e.key === null || KEYS.includes(e.key)) aktualisieren("Ereignis"); });
+setInterval(() => aktualisieren("Abfrage"), 1000);
+aktualisieren("Start");
+</script>
+</body>
+</html>
