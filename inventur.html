@@ -1,0 +1,7 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MIRROR Inventur</title><link rel="stylesheet" href="./inventur.css"></head><body><h1>MIRROR · Inventur Talk</h1><p>Feedback als Code. Kein Live PASS ohne Klick.</p><table id="t"><tr><th>Datei</th><th>Aufgabe</th><th>Befund</th></tr></table><h2>Probe</h2><input id="a" value="ROOT,NC,SYNC"><button id="go">SPIEGEL</button><pre id="out">UNKNOWN bis Klick oder Enter</pre><script type="module">
+import{DATEIEN,spiegel}from"./inventur.js";
+const t=document.getElementById("t"),a=document.getElementById("a"),out=document.getElementById("out");
+DATEIEN.forEach(r=>{let tr=document.createElement("tr");r.forEach(x=>{let td=document.createElement("td");td.textContent=x;tr.append(td)});t.append(tr)});
+function lauf(){let A=a.value.split(",").map(x=>x.trim()).filter(Boolean);out.textContent=JSON.stringify({original:A,spiegel:spiegel(A),pruefung:JSON.stringify(spiegel(spiegel(A)))===JSON.stringify(A)?"PASS gemessen":"NEIN"},null,2)}
+document.getElementById("go").onclick=lauf;a.onkeydown=e=>{if(e.key==="Enter")lauf()};
+</script></body></html>
