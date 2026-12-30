@@ -1,0 +1,23 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MIRROR External Debug 9</title><style>body{background:#000;color:#0f0;font:14px monospace;padding:16px}.strip{display:grid;grid-template-columns:repeat(9,1fr);gap:4px}.strip span{border:1px solid #063;padding:8px 0;text-align:center;opacity:.55}.strip span.on{background:#0f0;color:#000;opacity:1;font-weight:bold}button{font:inherit;background:#111;color:#0f0;border:1px solid #0f0;border-radius:8px;padding:12px;margin:8px 4px}pre{background:#020;border:1px solid #063;padding:12px;white-space:pre-wrap}.warn{color:#fd3}.err{color:#f55}</style><h2>MIRROR · External Debug · 9</h2><div class="strip" id="strip"></div><button id="read">LESEN</button><button id="poll">ABFRAGE AN/AUS</button><pre id="out">UNKNOWN bis Lesen · nur lesen, schreibt nix</pre><script>
+const KEYS=["cube_active","cube_error_state","cube_error_count","cube_error_duration"];
+for(let i=1;i<=9;i++){let s=document.createElement("span");s.textContent="S"+i;strip.append(s)}
+let last=null,changed=null,timer=0;
+function read(src){let roh={},ok=true;try{KEYS.forEach(k=>roh[k]=localStorage.getItem(k))}catch(e){ok=false}
+let stand=JSON.stringify(roh)+ok;if(last!==null&&stand!==last)changed=Date.now();last=stand;
+let a=/^[1-9]$/.test((roh.cube_active||"").trim())?+roh.cube_active:null;
+[...strip.children].forEach((el,i)=>el.className=a===i+1?"on":"");
+let da=KEYS.filter(k=>roh[k]!==null);
+out.textContent=["1 Spiegel-Zeit "+new Date().toLocaleTimeString(),
+"2 Aktiver Slot "+(a?"S"+a:roh.cube_active===null?"UNKNOWN Schlüssel fehlt":"ungültig "+JSON.stringify(roh.cube_active)),
+"3 Zustand "+(!ok?"SPEICHER GESPERRT":!da.length?"KEINE DATEN UNKNOWN":roh.cube_error_state??"UNKNOWN"),
+"4 Fehleranzahl "+(roh.cube_error_count??"UNKNOWN"),
+"5 Fehlerdauer "+(roh.cube_error_duration?roh.cube_error_duration+" s":"UNKNOWN"),
+"6 Letzte Änderung "+(changed?Math.round((Date.now()-changed)/1000)+" s her":"noch keine beobachtet"),
+"7 Aktualisiert durch "+src,
+"8 Daten "+da.length+"/4"+(da.length<4?" fehlen "+KEYS.filter(k=>!da.includes(k)).join(", "):""),
+"9 Spiegel "+(ok?"lesbar · Origin "+location.origin+" · muss Cube Seite gleich sein":"gesperrt")].join("\n")}
+readBtn=document.getElementById("read");readBtn.onclick=()=>read("Klick");
+poll.onclick=()=>{timer=timer?(clearInterval(timer),0):setInterval(()=>read("Abfrage 1s"),1000);poll.textContent=timer?"ABFRAGE AUS":"ABFRAGE AN/AUS"};
+addEventListener("storage",e=>{if(e.key===null||KEYS.includes(e.key))read("Ereignis andere Seite")});
+read("Start");
+</script></html>
